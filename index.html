@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e2401c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>附近吃什麼</title>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#1c120d);--ink:light-dark(#2a1a12,#fbeee4);--soft:light-dark(#8a6f60,#bfa596);
+--red:#e2401c;--yolk:#ffc533;--soy:#3a2418;--card:light-dark(#fff4ec,#2a1c15);--line:light-dark(#f0d9ca,#3d2a20)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:Huninn,"Noto Sans TC",sans-serif;font-weight:400}
+header{background:var(--red);color:#fff;padding:18px max(5vw,16px) 16px}
+header .in{max-width:1100px;margin:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+h1{margin:0;font-size:clamp(30px,7vw,44px);line-height:1.05}
+.status{font-size:14px;color:#ffe3d8;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status button{font:inherit;font-size:14px;background:#fff;color:var(--red);border:0;border-radius:999px;padding:6px 14px;min-height:36px;cursor:pointer}
+main{max-width:1100px;margin:auto;padding:20px max(5vw,16px) 48px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,44px)}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{display:flex;flex-direction:column;align-items:center;gap:16px}
+.wheelbox{position:relative;width:min(100%,430px);aspect-ratio:1}
+svg.w{width:100%;height:100%;display:block;transition:transform 4.2s cubic-bezier(.15,.7,.1,1);filter:drop-shadow(0 10px 18px rgba(90,30,10,.25))}
+.pin{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:34px;height:44px;z-index:2}
+.hub{position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:var(--soy);border:5px solid var(--yolk);display:grid;place-items:center;color:var(--yolk);font-family:Huninn,sans-serif;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.go{font:inherit;font-family:Huninn,sans-serif;font-size:22px;background:var(--yolk);color:var(--soy);border:0;border-radius:999px;padding:12px 40px;min-height:52px;cursor:pointer;box-shadow:0 4px 0 #c99412}
+.go:active{transform:translateY(3px);box-shadow:0 1px 0 #c99412}
+.go:disabled{opacity:.5}
+.btn{font:inherit;font-size:15px;border:2px solid var(--red);background:transparent;color:var(--red);border-radius:12px;padding:8px 14px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.fill{background:var(--red);color:#fff}
+.btn.ghost{border-color:var(--line);color:var(--soft)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--yolk);outline-offset:2px}
+.result{min-height:150px;text-align:center;width:100%}
+.result .lab{color:var(--soft);font-size:14px}
+.result .big{font-size:clamp(32px,8vw,46px);line-height:1.15;color:var(--red);margin:2px 0 4px;overflow-wrap:anywhere}
+.result .meta{color:var(--soft);font-size:15px;margin-bottom:12px}
+.panel{display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border-radius:18px;padding:16px 18px}
+h2{margin:0 0 10px;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.tog{font:inherit;font-size:15px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:6px 14px;min-height:40px;cursor:pointer}
+.seg button[aria-pressed=true],.tog[aria-pressed=true]{background:var(--soy);border-color:var(--soy);color:var(--yolk)}
+.sub{font-size:13px;color:var(--soft);margin:12px 0 6px}
+form{display:flex;gap:8px;margin-top:10px}
+input[type=text]{flex:1;font:inherit;font-size:16px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;border-radius:999px;background:var(--bg);border:2px solid var(--line);font-size:14px}
+.chip span{padding:4px 2px 4px 12px;white-space:nowrap}
+.chip button{border:0;background:none;color:var(--soft);font-size:17px;width:34px;height:34px;cursor:pointer}
+ul.hist{list-style:none;margin:0;padding:0}
+ul.hist li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+ul.hist li:last-child{border:0}
+ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
+.empty,.note{color:var(--soft);font-size:14px}
+.note{text-align:center;max-width:430px;margin:0}
+.link{font:inherit;font-size:13px;background:none;border:0;color:var(--soft);text-decoration:underline;cursor:pointer;min-height:32px;padding:0}
+.credit{font-size:12px;color:var(--soft);text-align:center;padding:0 16px 24px}
+.credit a{color:inherit}
+@media(prefers-reduced-motion:reduce){svg.w{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>附近吃什麼？</h1>
+  <div class="status"><span id="status">尚未定位</span><button id="locate">重新定位</button></div>
+</div></header>
+
+<main>
+  <section class="stage">
+    <div class="wheelbox">
+      <svg class="pin" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 42 L3 12 A15 15 0 1 1 31 12 Z" fill="#3a2418"/><circle cx="17" cy="15" r="6" fill="#ffc533"/></svg>
+      <svg class="w" id="wheel" viewBox="-100 -100 200 200" role="img" aria-label="轉盤"></svg>
+      <div class="hub" id="hub">抽！</div>
+    </div>
+    <div class="row"><button class="go" id="spin">轉一下</button><button class="btn ghost" id="shuffle">換一批店</button></div>
+    <div class="result" id="result" aria-live="polite"></div>
+    <p class="note" id="info"></p>
+  </section>
+
+  <section class="panel">
+    <div class="card">
+      <h2>範圍</h2>
+      <div class="seg" id="ranges"></div>
+      <p class="sub">要排除的（店名或料理類型符合就跳過）</p>
+      <div class="seg" id="presets"></div>
+      <form id="kwForm"><input type="text" id="kwInput" placeholder="自訂關鍵字，例如：早餐、咖啡" maxlength="12" autocomplete="off"><button class="btn fill">加入</button></form>
+      <div class="chips" id="kws"></div>
+      <p class="sub">其他</p>
+      <div class="seg">
+        <button class="tog" id="optCafe">包含咖啡廳</button>
+        <select id="days" aria-label="跳過最近吃過的天數" class="tog"><option value="0">不跳過吃過的</option><option value="1">跳過 1 天內吃過</option><option value="3">跳過 3 天內吃過</option><option value="7">跳過 7 天內吃過</option></select>
+      </div>
+    </div>
+    <div class="card">
+      <h2>最近吃過 <button class="link" id="clearHist">清除</button></h2>
+      <ul class="hist" id="hist"></ul>
+    </div>
+    <div class="card">
+      <h2>不再出現的店 <button class="link" id="clearBlock">全部恢復</button></h2>
+      <div class="chips" id="blocked"></div>
+    </div>
+  </section>
+</main>
+<p class="credit">店家資料來自 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> 貢獻者，可能有缺漏或已歇業。</p>
+
+<script>
+{
+const RANGES=[
+  {id:"w5",label:"走路 5 分",m:400},{id:"w10",label:"走路 10 分",m:800},{id:"w15",label:"走路 15 分",m:1200},
+  {id:"r5",label:"騎車 5 分",m:1500},{id:"r10",label:"騎車 10 分",m:3000}];
+const PRESETS=[
+  {id:"beef",label:"不吃牛",kw:["牛","beef","steak"]},
+  {id:"spicy",label:"不吃辣",kw:["麻辣","辣","川","sichuan","spicy"]},
+  {id:"sea",label:"不吃海鮮",kw:["海鮮","魚","蝦","seafood","fish","sushi","壽司"]},
+  {id:"fast",label:"不要速食",kw:[],amenity:"fast_food"},
+  {id:"bfast",label:"不要早餐店",kw:["早餐","早午餐","breakfast","brunch"]},
+  {id:"drink",label:"不要飲料甜點",kw:["bubble_tea","ice_cream","dessert","飲","茶","冰","甜"]}];
+const CUISINE={chinese:"中式",taiwanese:"台式",japanese:"日式",korean:"韓式",thai:"泰式",vietnamese:"越式",italian:"義式",american:"美式",
+  ramen:"拉麵",noodle:"麵食",noodles:"麵食",pizza:"披薩",burger:"漢堡",hot_pot:"火鍋",sushi:"壽司",barbecue:"燒烤",bbq:"燒烤",chicken:"雞肉",
+  dumpling:"水餃",dumplings:"水餃",curry:"咖哩",indian:"印度",steak_house:"牛排",seafood:"海鮮",breakfast:"早餐",coffee_shop:"咖啡",
+  vegetarian:"素食",vegan:"蔬食",sandwich:"三明治",fried_chicken:"炸雞",bubble_tea:"手搖飲",dessert:"甜點",ice_cream:"冰品",cantonese:"港式",
+  french:"法式",mexican:"墨西哥",regional:"在地",beef_noodle:"牛肉麵",rice:"飯類",bento:"便當",teppanyaki:"鐵板燒"};
+const AM={restaurant:"餐廳",fast_food:"小吃/速食",food_court:"美食街",cafe:"咖啡廳"};
+const ENDPOINTS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass.private.coffee/api/interpreter"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const COLORS=[["#e2401c","#fff"],["#ffc533","#3a2418"],["#fff4ec","#3a2418"],["#3a2418","#ffc533"]];
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let S=load("near.settings",{range:"w10",presets:["drink"],kws:[],cafe:false,days:3});
+let hist=load("near.hist",[]);        // {id,name,t}
+let blocked=load("near.blocked",[]);  // {id,name}
+let pos=load("near.pos",null);        // {lat,lng,t}
+let places=[],batch=[],rot=0,spinning=false,loading=false,fetchedKey="";
+
+const rangeM=()=>(RANGES.find(r=>r.id===S.range)||RANGES[1]).m;
+function dist(a,b,c,d){const R=6371000,t=Math.PI/180,x=(c-a)*t,y=(d-b)*t,h=Math.sin(x/2)**2+Math.cos(a*t)*Math.cos(c*t)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function setStatus(s){$("status").textContent=s}
+
+function locate(){
+  if(!navigator.geolocation){setStatus("這個瀏覽器不支援定位");return}
+  setStatus("定位中…");
+  navigator.geolocation.getCurrentPosition(p=>{
+    pos={lat:p.coords.latitude,lng:p.coords.longitude,t:Date.now()};save("near.pos",pos);fetchPlaces(true);
+  },err=>{
+    setStatus(err.code===1?"定位被拒絕，請到瀏覽器設定允許位置權限":"定位失敗，請再試一次");
+    if(pos)fetchPlaces(false);
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+
+async function fetchPlaces(force){
+  if(!pos||loading)return;
+  const m=rangeM(),key=`${pos.lat.toFixed(4)},${pos.lng.toFixed(4)},${m},${S.cafe}`;
+  if(!force&&key===fetchedKey){refresh();return}
+  loading=true;setStatus("搜尋附近店家…");$("spin").disabled=true;
+  const am=S.cafe?"restaurant|fast_food|food_court|cafe":"restaurant|fast_food|food_court";
+  const q=`[out:json][timeout:25];nwr["amenity"~"^(${am})$"]["name"](around:${m},${pos.lat},${pos.lng});out center tags;`;
+  let data=null;
+  for(const url of ENDPOINTS){
+    try{
+      const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+      const r=await fetch(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
+      clearTimeout(tm);
+      if(r.ok){data=await r.json();break}
+    }catch(e){}
+  }
+  loading=false;
+  if(!data){setStatus("店家資料暫時抓不到，稍後再試");$("spin").disabled=!batch.length;return}
+  const seen=new Set();
+  places=data.elements.map(e=>{
+    const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon,t=e.tags||{};
+    const name=t["name:zh"]||t.name;
+    if(lat==null||!name)return null;
+    const cu=(t.cuisine||"").split(";").map(s=>s.trim().toLowerCase()).filter(Boolean);
+    return {id:e.type[0]+e.id,name,lat,lng,d:dist(pos.lat,pos.lng,lat,lng),cu,am:t.amenity,
+      text:(name+" "+(t.name||"")+" "+cu.join(" ")+" "+(t.brand||"")).toLowerCase()};
+  }).filter(p=>p&&!seen.has(p.name+Math.round(p.lat*1e3))&&seen.add(p.name+Math.round(p.lat*1e3)));
+  fetchedKey=key;
+  const tm=new Date(pos.t);
+  setStatus(`${tm.getHours()}:${String(tm.getMinutes()).padStart(2,"0")} 定位・找到 ${places.length} 家`);
+  refresh();
+}
+
+function candidates(){
+  const kws=[...S.kws,...PRESETS.filter(p=>S.presets.includes(p.id)).flatMap(p=>p.kw)].map(s=>s.toLowerCase());
+  const noAm=PRESETS.filter(p=>S.presets.includes(p.id)&&p.amenity).map(p=>p.amenity);
+  const bl=new Set(blocked.map(b=>b.id));
+  const cut=Date.now()-S.days*864e5,rec=new Set(S.days?hist.filter(h=>h.t>=cut).map(h=>h.id):[]);
+  const base=places.filter(p=>!bl.has(p.id)&&!noAm.includes(p.am)&&!kws.some(k=>p.text.includes(k)));
+  const fresh=base.filter(p=>!rec.has(p.id));
+  return {list:fresh.length?fresh:base,total:base.length,skipped:base.length-fresh.length};
+}
+
+function newBatch(){
+  const c=candidates().list.slice();
+  for(let i=c.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[c[i],c[j]]=[c[j],c[i]]}
+  batch=c.slice(0,10);drawWheel();
+}
+
+function refresh(){
+  newBatch();
+  const c=candidates();
+  $("info").textContent=!places.length?"":c.total?`符合條件 ${c.total} 家，轉盤每次放 ${batch.length} 家，可按「換一批店」`+(c.skipped&&c.list.length<c.total?`；已跳過最近吃過的 ${c.skipped} 家`:""):"條件太嚴格，沒有符合的店，試試放寬範圍或排除條件";
+  $("spin").disabled=!batch.length;$("result").innerHTML="";
+}
+
+function drawWheel(){
+  const n=batch.length,w=$("wheel"),R=96;
+  if(!n){w.innerHTML=`<circle r="${R}" fill="#fff4ec" stroke="#3a2418" stroke-width="4"/><text text-anchor="middle" y="38" font-size="9" fill="#8a6f60" font-family="Noto Sans TC,sans-serif">${pos?(loading?"搜尋中…":"沒有店家"):"按上方「重新定位」開始"}</text>`;return}
+  const a=360/n,pt=d=>{const r=(d-90)*Math.PI/180;return[(R*Math.cos(r)).toFixed(2),(R*Math.sin(r)).toFixed(2)]};
+  const fs=n>8?8:9.5;
+  w.innerHTML=batch.map((p,i)=>{
+    const [bg,fg]=COLORS[n%4===1&&i===n-1?2:i%4],s=pt(i*a),e=pt((i+1)*a),mid=i*a+a/2;
+    const label=p.name.length>6?p.name.slice(0,5)+"…":p.name;
+    const shape=n===1?`<circle r="${R}" fill="${bg}"/>`:`<path d="M0 0L${s[0]} ${s[1]}A${R} ${R} 0 ${a>180?1:0} 1 ${e[0]} ${e[1]}Z" fill="${bg}"/>`;
+    return shape+`<g transform="rotate(${mid-90})"><text x="60" dominant-baseline="middle" text-anchor="middle" font-size="${fs}" fill="${fg}" font-family="Noto Sans TC,sans-serif" font-weight="700">${esc(label)}</text></g>`;
+  }).join("")+`<circle r="${R}" fill="none" stroke="#3a2418" stroke-width="4"/>`;
+}
+
+function spin(){
+  if(spinning||!batch.length)return;
+  spinning=true;$("spin").disabled=true;$("result").innerHTML="";
+  const n=batch.length,a=360/n,i=Math.floor(Math.random()*n);
+  const base=rot-(((rot%360)+360)%360);
+  rot=base+360*6+(360-(i*a+a/2))+(Math.random()-.5)*a*.7;
+  $("wheel").style.transform=`rotate(${rot}deg)`;
+  const done=()=>{spinning=false;$("spin").disabled=false;show(batch[i])};
+  reduce?done():setTimeout(done,4300);
+}
+
+function show(p){
+  const walk=Math.max(1,Math.round(p.d/75)),ride=Math.max(1,Math.round(p.d/250));
+  const how=p.d>1200?`騎車約 ${ride} 分`:`走路約 ${walk} 分`;
+  const kind=p.cu.map(c=>CUISINE[c]).filter(Boolean)[0]||AM[p.am]||"";
+  const nav=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}%20${p.lat},${p.lng}`;
+  $("result").innerHTML=`<div class="lab">今天就吃</div><div class="big">${esc(p.name)}</div>
+  <div class="meta">${Math.round(p.d)} 公尺・${how}${kind?"・"+esc(kind):""}</div>
+  <div class="row"><button class="btn fill" id="ok">就吃這個</button><a class="btn" href="${nav}" target="_blank" rel="noopener">開地圖</a><button class="btn" id="again">再抽</button><button class="btn ghost" id="never">不要再出現</button></div>`;
+  $("again").onclick=spin;
+  $("ok").onclick=()=>{
+    hist.push({id:p.id,name:p.name,t:Date.now()});hist=hist.filter(h=>h.t>=Date.now()-30*864e5);save("near.hist",hist);renderHist();
+    $("ok").textContent="已記下";$("ok").disabled=true;
+  };
+  $("never").onclick=()=>{
+    if(!blocked.some(b=>b.id===p.id))blocked.push({id:p.id,name:p.name});save("near.blocked",blocked);renderBlocked();refresh();
+  };
+}
+
+function renderControls(){
+  $("ranges").innerHTML=RANGES.map(r=>`<button data-r="${r.id}" aria-pressed="${r.id===S.range}">${r.label}</button>`).join("");
+  $("presets").innerHTML=PRESETS.map(p=>`<button data-p="${p.id}" aria-pressed="${S.presets.includes(p.id)}">${p.label}</button>`).join("");
+  $("kws").innerHTML=S.kws.map((k,i)=>`<span class="chip"><span>${esc(k)}</span><button data-k="${i}" aria-label="移除 ${esc(k)}">×</button></span>`).join("");
+  $("optCafe").setAttribute("aria-pressed",S.cafe);$("days").value=String(S.days);
+}
+function renderHist(){
+  const items=hist.slice().sort((a,b)=>b.t-a.t).slice(0,10);
+  const fmt=t=>{const d=new Date(t),diff=Math.round((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/864e5);return diff===0?"今天":diff===1?"昨天":`${d.getMonth()+1}/${d.getDate()}`};
+  $("hist").innerHTML=items.length?items.map(h=>`<li><span>${esc(h.name)}</span><time>${fmt(h.t)}</time></li>`).join(""):'<li class="empty">按「就吃這個」後會記在這裡。</li>';
+}
+function renderBlocked(){
+  $("blocked").innerHTML=blocked.length?blocked.map((b,i)=>`<span class="chip"><span>${esc(b.name)}</span><button data-b="${i}" aria-label="恢復 ${esc(b.name)}">×</button></span>`).join(""):'<span class="empty">沒有</span>';
+}
+const commit=()=>{save("near.settings",S);renderControls()};
+
+$("ranges").onclick=e=>{const b=e.target.closest("[data-r]");if(!b||spinning)return;S.range=b.dataset.r;commit();fetchPlaces(false)};
+$("presets").onclick=e=>{const b=e.target.closest("[data-p]");if(!b||spinning)return;const id=b.dataset.p;S.presets=S.presets.includes(id)?S.presets.filter(x=>x!==id):[...S.presets,id];commit();refresh()};
+$("kwForm").onsubmit=e=>{e.preventDefault();const v=$("kwInput").value.trim();if(v&&!S.kws.includes(v))S.kws.push(v);$("kwInput").value="";commit();refresh()};
+$("kws").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;S.kws.splice(+b.dataset.k,1);commit();refresh()};
+$("optCafe").onclick=()=>{S.cafe=!S.cafe;commit();fetchPlaces(false)};
+$("days").onchange=e=>{S.days=+e.target.value;commit();refresh()};
+$("blocked").onclick=e=>{const b=e.target.closest("[data-b]");if(!b)return;blocked.splice(+b.dataset.b,1);save("near.blocked",blocked);renderBlocked();refresh()};
+$("clearBlock").onclick=()=>{blocked=[];save("near.blocked",blocked);renderBlocked();refresh()};
+$("clearHist").onclick=()=>{hist=[];save("near.hist",hist);renderHist();refresh()};
+$("spin").onclick=spin;$("hub").onclick=spin;
+$("shuffle").onclick=()=>{if(!spinning){newBatch();$("result").innerHTML="";$("spin").disabled=!batch.length}};
+$("locate").onclick=locate;
+
+renderControls();renderHist();renderBlocked();drawWheel();$("spin").disabled=true;
+locate();
+}
+</script>
+</body>
+</html>
