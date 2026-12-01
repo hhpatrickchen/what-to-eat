@@ -71,6 +71,10 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
 
 <main>
   <section class="stage">
+    <div class="card" id="manual" hidden style="width:min(100%,430px)">
+      <form id="placeForm" style="margin:0"><input type="text" id="placeInput" placeholder="輸入地點，例如：板橋車站、家裡地址" autocomplete="off"><button class="btn fill">搜尋</button></form>
+      <p class="sub" style="margin:8px 0 0">iPhone 開權限：設定 › 隱私權與安全性 › 定位服務 › Safari 網站 › 使用 App 期間</p>
+    </div>
     <div class="wheelbox">
       <svg class="pin" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 42 L3 12 A15 15 0 1 1 31 12 Z" fill="#3a2418"/><circle cx="17" cy="15" r="6" fill="#ffc533"/></svg>
       <svg class="w" id="wheel" viewBox="-100 -100 200 200" role="img" aria-label="轉盤"></svg>
@@ -143,15 +147,31 @@ const rangeM=()=>(RANGES.find(r=>r.id===S.range)||RANGES[1]).m;
 function dist(a,b,c,d){const R=6371000,t=Math.PI/180,x=(c-a)*t,y=(d-b)*t,h=Math.sin(x/2)**2+Math.cos(a*t)*Math.cos(c*t)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 function setStatus(s){$("status").textContent=s}
 
+let locTry=0;
 function locate(){
-  if(!navigator.geolocation){setStatus("這個瀏覽器不支援定位");return}
+  if(!navigator.geolocation){setStatus("這個瀏覽器不支援定位");showManual(true);return}
+  const my=++locTry;let finished=false;
   setStatus("定位中…");
-  navigator.geolocation.getCurrentPosition(p=>{
-    pos={lat:p.coords.latitude,lng:p.coords.longitude,t:Date.now()};save("near.pos",pos);fetchPlaces(true);
-  },err=>{
-    setStatus(err.code===1?"定位被拒絕，請到瀏覽器設定允許位置權限":"定位失敗，請再試一次");
-    if(pos)fetchPlaces(false);
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  const fail=msg=>{if(finished||my!==locTry)return;finished=true;setStatus(msg);showManual(true);if(pos)fetchPlaces(false)};
+  // iOS 等使用者回應權限時不會觸發 timeout，自己加保險
+  const guard=setTimeout(()=>fail("定位太久沒回應，可以手動輸入地點，或檢查位置權限"),12000);
+  const ok=p=>{if(finished||my!==locTry)return;finished=true;clearTimeout(guard);
+    pos={lat:p.coords.latitude,lng:p.coords.longitude,t:Date.now(),label:""};save("near.pos",pos);showManual(false);fetchPlaces(true)};
+  navigator.geolocation.getCurrentPosition(ok,err=>{
+    if(err.code===1){clearTimeout(guard);fail("定位被拒絕：請允許位置權限，或手動輸入地點");return}
+    // 高精度失敗就退回一般精度
+    navigator.geolocation.getCurrentPosition(ok,()=>{clearTimeout(guard);fail("定位失敗，可以手動輸入地點")},{enableHighAccuracy:false,timeout:8000,maximumAge:600000});
+  },{enableHighAccuracy:false,timeout:8000,maximumAge:300000});
+}
+function showManual(on){$("manual").hidden=!on}
+async function geocode(q){
+  setStatus("搜尋地點…");
+  try{
+    const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&accept-language=zh-TW&q="+encodeURIComponent(q));
+    const j=await r.json();
+    if(!j.length){setStatus("找不到這個地點，換個寫法試試（例如：板橋車站）");return}
+    pos={lat:+j[0].lat,lng:+j[0].lon,t:Date.now(),label:q};save("near.pos",pos);fetchPlaces(true);
+  }catch(e){setStatus("地點搜尋失敗，稍後再試")}
 }
 
 async function fetchPlaces(force){
@@ -183,7 +203,7 @@ async function fetchPlaces(force){
   }).filter(p=>p&&!seen.has(p.name+Math.round(p.lat*1e3))&&seen.add(p.name+Math.round(p.lat*1e3)));
   fetchedKey=key;
   const tm=new Date(pos.t);
-  setStatus(`${tm.getHours()}:${String(tm.getMinutes()).padStart(2,"0")} 定位・找到 ${places.length} 家`);
+  setStatus(pos.label?`${pos.label} 附近・找到 ${places.length} 家`:`${tm.getHours()}:${String(tm.getMinutes()).padStart(2,"0")} 定位・找到 ${places.length} 家`);
   refresh();
 }
 
@@ -280,6 +300,7 @@ $("clearHist").onclick=()=>{hist=[];save("near.hist",hist);renderHist();refresh(
 $("spin").onclick=spin;$("hub").onclick=spin;
 $("shuffle").onclick=()=>{if(!spinning){newBatch();$("result").innerHTML="";$("spin").disabled=!batch.length}};
 $("locate").onclick=locate;
+$("placeForm").onsubmit=e=>{e.preventDefault();const v=$("placeInput").value.trim();if(v)geocode(v)};
 
 renderControls();renderHist();renderBlocked();drawWheel();$("spin").disabled=true;
 locate();
