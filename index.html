@@ -7,7 +7,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>附近吃什麼</title>
 <link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
+#mapwrap{position:relative;height:clamp(230px,36vh,340px);background:#e8e2da}
+#map{position:absolute;inset:0;z-index:0}
+.mapmsg{position:absolute;left:12px;right:12px;bottom:12px;z-index:500;background:rgba(58,36,24,.9);color:#fff;border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.45;pointer-events:none}
+.mapmsg b{color:#ffc533;font-weight:500}
+.leaflet-popup-content{font:15px "Noto Sans TC",sans-serif;margin:8px 12px}
 :root{color-scheme:light dark;
 --bg:light-dark(#fff,#1c120d);--ink:light-dark(#2a1a12,#fbeee4);--soft:light-dark(#8a6f60,#bfa596);
 --red:#e2401c;--yolk:#ffc533;--soy:#3a2418;--card:light-dark(#fff4ec,#2a1c15);--line:light-dark(#f0d9ca,#3d2a20)}
@@ -68,6 +74,7 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
   <h1>附近吃什麼？</h1>
   <div class="status"><span id="status">尚未定位</span><button id="locate">重新定位</button></div>
 </div></header>
+<div id="mapwrap"><div id="map"></div><div class="mapmsg" id="mapmsg">準備地圖…</div></div>
 
 <main>
   <section class="stage">
@@ -111,6 +118,7 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
 </main>
 <p class="credit">店家資料來自 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> 貢獻者，可能有缺漏或已歇業。</p>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
 const RANGES=[
@@ -146,17 +154,54 @@ let places=[],batch=[],rot=0,spinning=false,loading=false,fetchedKey="";
 const rangeM=()=>(RANGES.find(r=>r.id===S.range)||RANGES[1]).m;
 function dist(a,b,c,d){const R=6371000,t=Math.PI/180,x=(c-a)*t,y=(d-b)*t,h=Math.sin(x/2)**2+Math.cos(a*t)*Math.cos(c*t)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 function setStatus(s){$("status").textContent=s}
+function mapMsg(h){$("mapmsg").innerHTML=h;$("mapmsg").hidden=!h}
+
+// ---- 地圖 ----
+let map=null,meLayer=null,placeLayer=null,markers={};
+if(window.L){
+  map=L.map("map",{zoomControl:false,attributionControl:true}).setView([23.75,120.95],7);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+  placeLayer=L.layerGroup().addTo(map);
+  map.on("click",e=>{
+    if(spinning)return;
+    locTry++;  // 取消還在等的定位
+    pos={lat:e.latlng.lat,lng:e.latlng.lng,t:Date.now(),label:"地圖選的位置",acc:0};save("near.pos",pos);
+    showManual(false);fetchPlaces(true);
+  });
+}
+function drawMe(){
+  if(!map||!pos)return;
+  if(meLayer)meLayer.remove();
+  meLayer=L.layerGroup([
+    L.circle([pos.lat,pos.lng],{radius:rangeM(),color:"#e2401c",weight:2,fillOpacity:.06,dashArray:"6 6",interactive:false}),
+    L.circleMarker([pos.lat,pos.lng],{radius:9,color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1,interactive:false})
+  ]).addTo(map);
+  map.fitBounds(L.latLng(pos.lat,pos.lng).toBounds(rangeM()*2.1));
+}
+function drawPlaces(list){
+  if(!map)return;
+  placeLayer.clearLayers();markers={};
+  const inBatch=new Set(batch.map(p=>p.id));
+  [...list.filter(p=>!inBatch.has(p.id)).slice(0,400),...batch].forEach(p=>{
+    const hot=inBatch.has(p.id);
+    const m=L.circleMarker([p.lat,p.lng],{radius:hot?8:5,color:hot?"#fff":"#3a2418",weight:hot?2:1,fillColor:hot?"#e2401c":"#ffc533",fillOpacity:hot?1:.8})
+      .bindPopup(`${esc(p.name)}<br><small>${Math.round(p.d)} 公尺</small>`);
+    m.addTo(placeLayer);markers[p.id]=m;
+  });
+}
 
 let locTry=0;
 function locate(){
   if(!navigator.geolocation){setStatus("這個瀏覽器不支援定位");showManual(true);return}
   const my=++locTry;let finished=false;
   setStatus("定位中…");
-  const fail=msg=>{if(finished||my!==locTry)return;finished=true;setStatus(msg);showManual(true);if(pos)fetchPlaces(false)};
+  mapMsg("<b>步驟 1/3</b> 等待手機給位置…<br>沒跳出詢問？可以直接<b>點地圖</b>選位置");
+  const fail=msg=>{if(finished||my!==locTry)return;finished=true;setStatus(msg);showManual(true);
+    mapMsg(`<b>定位沒成功</b>：${esc(msg)}<br>直接<b>點地圖</b>上你的位置，或在下方輸入地點`);if(pos)fetchPlaces(false)};
   // iOS 等使用者回應權限時不會觸發 timeout，自己加保險
   const guard=setTimeout(()=>fail("定位太久沒回應，可以手動輸入地點，或檢查位置權限"),12000);
   const ok=p=>{if(finished||my!==locTry)return;finished=true;clearTimeout(guard);
-    pos={lat:p.coords.latitude,lng:p.coords.longitude,t:Date.now(),label:""};save("near.pos",pos);showManual(false);fetchPlaces(true)};
+    pos={lat:p.coords.latitude,lng:p.coords.longitude,t:Date.now(),label:"",acc:Math.round(p.coords.accuracy||0)};save("near.pos",pos);showManual(false);fetchPlaces(true)};
   navigator.geolocation.getCurrentPosition(ok,err=>{
     if(err.code===1){clearTimeout(guard);fail("定位被拒絕：請允許位置權限，或手動輸入地點");return}
     // 高精度失敗就退回一般精度
@@ -170,7 +215,8 @@ async function geocode(q){
     const r=await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&accept-language=zh-TW&q="+encodeURIComponent(q));
     const j=await r.json();
     if(!j.length){setStatus("找不到這個地點，換個寫法試試（例如：板橋車站）");return}
-    pos={lat:+j[0].lat,lng:+j[0].lon,t:Date.now(),label:q};save("near.pos",pos);fetchPlaces(true);
+    locTry++;
+    pos={lat:+j[0].lat,lng:+j[0].lon,t:Date.now(),label:q,acc:0};save("near.pos",pos);fetchPlaces(true);
   }catch(e){setStatus("地點搜尋失敗，稍後再試")}
 }
 
@@ -179,10 +225,13 @@ async function fetchPlaces(force){
   const m=rangeM(),key=`${pos.lat.toFixed(4)},${pos.lng.toFixed(4)},${m},${S.cafe}`;
   if(!force&&key===fetchedKey){refresh();return}
   loading=true;setStatus("搜尋附近店家…");$("spin").disabled=true;
+  drawMe();
+  const where=pos.label?esc(pos.label):`目前位置${pos.acc?`（誤差約 ${pos.acc} 公尺）`:""}`;
   const am=S.cafe?"restaurant|fast_food|food_court|cafe":"restaurant|fast_food|food_court";
   const q=`[out:json][timeout:25];nwr["amenity"~"^(${am})$"]["name"](around:${m},${pos.lat},${pos.lng});out center tags;`;
   let data=null;
-  for(const url of ENDPOINTS){
+  for(const [k,url] of ENDPOINTS.entries()){
+    mapMsg(`<b>步驟 2/3</b> 已取得${where}<br>搜尋 ${m} 公尺內的店家…${k?`（換備用伺服器 ${k+1}/${ENDPOINTS.length}）`:""}`);
     try{
       const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
       const r=await fetch(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
@@ -191,7 +240,7 @@ async function fetchPlaces(force){
     }catch(e){}
   }
   loading=false;
-  if(!data){setStatus("店家資料暫時抓不到，稍後再試");$("spin").disabled=!batch.length;return}
+  if(!data){setStatus("店家資料暫時抓不到，稍後再試");mapMsg("<b>店家資料伺服器沒回應</b><br>位置是對的，按右上「重新定位」再試一次");$("spin").disabled=!batch.length;return}
   const seen=new Set();
   places=data.elements.map(e=>{
     const lat=e.lat??e.center?.lat,lng=e.lon??e.center?.lon,t=e.tags||{};
@@ -220,7 +269,7 @@ function candidates(){
 function newBatch(){
   const c=candidates().list.slice();
   for(let i=c.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[c[i],c[j]]=[c[j],c[i]]}
-  batch=c.slice(0,10);drawWheel();
+  batch=c.slice(0,10);drawWheel();drawPlaces(candidates().list);
 }
 
 function refresh(){
@@ -228,6 +277,7 @@ function refresh(){
   const c=candidates();
   $("info").textContent=!places.length?"":c.total?`符合條件 ${c.total} 家，轉盤每次放 ${batch.length} 家，可按「換一批店」`+(c.skipped&&c.list.length<c.total?`；已跳過最近吃過的 ${c.skipped} 家`:""):"條件太嚴格，沒有符合的店，試試放寬範圍或排除條件";
   $("spin").disabled=!batch.length;$("result").innerHTML="";
+  if(places.length||fetchedKey)mapMsg(c.total?`<b>步驟 3/3 完成</b> 找到 ${c.total} 家，<b style="color:#ff8a6b">紅點</b>是轉盤上的店`:"<b>範圍內沒有符合的店</b>，放寬範圍或排除條件試試");
 }
 
 function drawWheel(){
@@ -263,6 +313,7 @@ function show(p){
   <div class="meta">${Math.round(p.d)} 公尺・${how}${kind?"・"+esc(kind):""}</div>
   <div class="row"><button class="btn fill" id="ok">就吃這個</button><a class="btn" href="${nav}" target="_blank" rel="noopener">開地圖</a><button class="btn" id="again">再抽</button><button class="btn ghost" id="never">不要再出現</button></div>`;
   $("again").onclick=spin;
+  if(map&&markers[p.id]){map.setView([p.lat,p.lng],Math.max(map.getZoom(),16));markers[p.id].setStyle({radius:12}).openPopup()}
   $("ok").onclick=()=>{
     hist.push({id:p.id,name:p.name,t:Date.now()});hist=hist.filter(h=>h.t>=Date.now()-30*864e5);save("near.hist",hist);renderHist();
     $("ok").textContent="已記下";$("ok").disabled=true;
