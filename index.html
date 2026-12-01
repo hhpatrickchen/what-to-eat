@@ -137,7 +137,7 @@ const CUISINE={chinese:"中式",taiwanese:"台式",japanese:"日式",korean:"韓
   vegetarian:"素食",vegan:"蔬食",sandwich:"三明治",fried_chicken:"炸雞",bubble_tea:"手搖飲",dessert:"甜點",ice_cream:"冰品",cantonese:"港式",
   french:"法式",mexican:"墨西哥",regional:"在地",beef_noodle:"牛肉麵",rice:"飯類",bento:"便當",teppanyaki:"鐵板燒"};
 const AM={restaurant:"餐廳",fast_food:"小吃/速食",food_court:"美食街",cafe:"咖啡廳"};
-const ENDPOINTS=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass.private.coffee/api/interpreter"];
+const ENDPOINTS=["https://overpass-api.de/api/interpreter","https://overpass.private.coffee/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -229,16 +229,22 @@ async function fetchPlaces(force){
   const where=pos.label?esc(pos.label):`目前位置${pos.acc?`（誤差約 ${pos.acc} 公尺）`:""}`;
   const am=S.cafe?"restaurant|fast_food|food_court|cafe":"restaurant|fast_food|food_court";
   const q=`[out:json][timeout:25];nwr["amenity"~"^(${am})$"]["name"](around:${m},${pos.lat},${pos.lng});out center tags;`;
+  batch=[];drawWheel();drawPlaces([]);$("result").innerHTML="";
+  // 同時問所有伺服器，誰先回用誰
+  const t0=Date.now(),ctls=ENDPOINTS.map(()=>new AbortController());
+  let failed=0,done=false;
+  const tick=()=>mapMsg(`<b>步驟 2/3</b> 已取得${where}<br>向 ${ENDPOINTS.length} 台伺服器搜尋 ${m} 公尺內的店家…已等 ${Math.round((Date.now()-t0)/1000)} 秒${failed?`（${failed} 台沒回應）`:""}`);
+  tick();const ticker=setInterval(tick,1000);
+  const killer=setTimeout(()=>ctls.forEach(c=>c.abort()),35000);
   let data=null;
-  for(const [k,url] of ENDPOINTS.entries()){
-    mapMsg(`<b>步驟 2/3</b> 已取得${where}<br>搜尋 ${m} 公尺內的店家…${k?`（換備用伺服器 ${k+1}/${ENDPOINTS.length}）`:""}`);
-    try{
-      const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
-      const r=await fetch(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
-      clearTimeout(tm);
-      if(r.ok){data=await r.json();break}
-    }catch(e){}
-  }
+  try{
+    data=await Promise.any(ENDPOINTS.map((url,i)=>
+      fetch(url,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctls[i].signal})
+        .then(r=>{if(!r.ok)throw new Error(r.status);return r.json()})
+        .then(j=>{if(!j||!Array.isArray(j.elements))throw new Error("bad");return j})
+        .catch(e=>{if(!done){failed++;tick()}throw e})));
+  }catch(e){}
+  done=true;ctls.forEach(c=>c.abort());clearInterval(ticker);clearTimeout(killer);
   loading=false;
   if(!data){setStatus("店家資料暫時抓不到，稍後再試");mapMsg("<b>店家資料伺服器沒回應</b><br>位置是對的，按右上「重新定位」再試一次");$("spin").disabled=!batch.length;return}
   const seen=new Set();
