@@ -60,6 +60,8 @@ form{display:flex;gap:8px;margin-top:10px}
 input[type=text]{flex:1;font:inherit;font-size:16px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chip{display:inline-flex;align-items:center;border-radius:999px;background:var(--bg);border:2px solid var(--line);font-size:14px}
+.chip.no{border-color:var(--red)}.chip.no span{color:var(--red)}.chip.no span::before{content:"不要 "}
+#typesCard{order:-1}
 .chip span{padding:4px 2px 4px 12px;white-space:nowrap}
 .chip button{border:0;background:none;color:var(--soft);font-size:17px;width:34px;height:34px;cursor:pointer}
 ul.hist{list-style:none;margin:0;padding:0}
@@ -106,7 +108,7 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
       <div class="seg" id="ranges"></div>
       <p class="sub">要排除的（店名或料理類型符合就跳過）</p>
       <div class="seg" id="presets"></div>
-      <form id="kwForm"><input type="text" id="kwInput" placeholder="自訂關鍵字，例如：早餐、咖啡" maxlength="12" autocomplete="off"><button class="btn fill">加入</button></form>
+      <form id="kwForm"><input type="text" id="kwInput" placeholder="不想吃的，例如：早餐、咖啡" maxlength="12" autocomplete="off"><button class="btn">排除</button></form>
       <div class="chips" id="kws"></div>
       <p class="sub">其他</p>
       <div class="seg">
@@ -398,7 +400,7 @@ function showType(p){
 function renderControls(){
   $("ranges").innerHTML=RANGES.map(r=>`<button data-r="${r.id}" aria-pressed="${r.id===S.range}">${r.label}</button>`).join("");
   $("presets").innerHTML=PRESETS.map(p=>`<button data-p="${p.id}" aria-pressed="${S.presets.includes(p.id)}">${p.label}</button>`).join("");
-  $("kws").innerHTML=S.kws.map((k,i)=>`<span class="chip"><span>${esc(k)}</span><button data-k="${i}" aria-label="移除 ${esc(k)}">×</button></span>`).join("");
+  $("kws").innerHTML=S.kws.map((k,i)=>`<span class="chip no"><span>${esc(k)}</span><button data-k="${i}" aria-label="取消排除 ${esc(k)}">×</button></span>`).join("");
   $("optCafe").setAttribute("aria-pressed",S.cafe);$("days").value=String(S.days);
   document.querySelectorAll("#modes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===S.mode));
   $("typesCard").hidden=!isType();$("optCafe").hidden=isType();
@@ -417,7 +419,8 @@ const commit=()=>{save("near.settings",auto?{...S,mode:"shop"}:S);renderControls
 
 $("ranges").onclick=e=>{const b=e.target.closest("[data-r]");if(!b||spinning)return;S.range=b.dataset.r;commit();afterPos(false)};
 $("presets").onclick=e=>{const b=e.target.closest("[data-p]");if(!b||spinning)return;const id=b.dataset.p;S.presets=S.presets.includes(id)?S.presets.filter(x=>x!==id):[...S.presets,id];commit();refresh()};
-$("kwForm").onsubmit=e=>{e.preventDefault();const v=$("kwInput").value.trim();if(v&&!S.kws.includes(v))S.kws.push(v);$("kwInput").value="";commit();refresh()};
+$("kwForm").onsubmit=e=>{e.preventDefault();const v=$("kwInput").value.trim();if(v&&!S.kws.includes(v))S.kws.push(v);$("kwInput").value="";commit();refresh();
+  if(v&&isType())$("info").textContent=`已排除含「${v}」的選項，轉盤上不會出現。想多一個可以抽的，請加到「料理類型清單」。`};
 $("kws").onclick=e=>{const b=e.target.closest("[data-k]");if(!b)return;S.kws.splice(+b.dataset.k,1);commit();refresh()};
 $("optCafe").onclick=()=>{S.cafe=!S.cafe;commit();if(!isType())afterPos(false)};
 $("days").onchange=e=>{S.days=+e.target.value;commit();refresh()};
