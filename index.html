@@ -73,6 +73,13 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
 .link{font:inherit;font-size:13px;background:none;border:0;color:var(--soft);text-decoration:underline;cursor:pointer;min-height:32px;padding:0}
 .gmap{display:block;width:100%;height:clamp(300px,50vh,420px);border:0;border-radius:16px;margin-top:14px;background:var(--card)}
 .modes{justify-content:center}
+.want{width:min(100%,430px);margin:0}
+.wantbox{width:min(100%,430px)}
+.wantbox h3{font-family:Huninn,"Noto Sans TC",sans-serif;font-weight:400;font-size:20px;margin:0 0 4px;color:var(--red)}
+ul.shops{list-style:none;margin:0;padding:0}
+ul.shops li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+ul.shops small{color:var(--soft);white-space:nowrap}
+ul.shops .btn{min-height:38px;padding:4px 12px;flex:none}
 .credit{font-size:12px;color:var(--soft);text-align:center;padding:0 16px 24px}
 .credit a{color:inherit}
 @media(prefers-reduced-motion:reduce){svg.w{transition:none}}
@@ -88,6 +95,8 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
 <main>
   <section class="stage">
     <div class="seg modes" id="modes" role="tablist"><button data-m="shop">抽附近店家</button><button data-m="type">抽料理類型</button></div>
+    <form id="wantForm" class="want"><input type="text" id="wantInput" list="typeList" enterkeyhint="search" placeholder="指定想吃的，例如：火鍋（空白＝隨便抽）" maxlength="12" autocomplete="off"><button class="btn fill">找附近</button><button type="button" class="btn ghost" id="wantClear" aria-label="取消指定" hidden>×</button></form>
+    <datalist id="typeList"></datalist>
     <div class="card" id="manual" hidden style="width:min(100%,430px)">
       <form id="placeForm" style="margin:0"><input type="text" id="placeInput" placeholder="輸入地點，例如：板橋車站、家裡地址" autocomplete="off"><button class="btn fill">搜尋</button></form>
       <p class="sub" style="margin:8px 0 0">iPhone 開權限：設定 › 隱私權與安全性 › 定位服務 › Safari 網站 › 使用 App 期間</p>
@@ -100,6 +109,7 @@ ul.hist time{color:var(--soft);font-size:14px;white-space:nowrap}
     <div class="row"><button class="go" id="spin">轉一下</button><button class="btn ghost" id="shuffle">換一批</button></div>
     <div class="result" id="result" aria-live="polite"></div>
     <p class="note" id="info"></p>
+    <div class="wantbox" id="wantBox" hidden></div>
   </section>
 
   <section class="panel">
@@ -304,15 +314,28 @@ async function fetchPlaces(force){
   refresh();
 }
 
+// 指定想吃的：店名或料理類型符合才留下
+const SYN={"火鍋":{yes:["鍋","涮","shabu","hot_pot","hotpot"],no:["鍋貼","鍋燒"]},"燒肉":{yes:["燒肉","yakiniku","korean_barbecue"]},
+  "拉麵":{yes:["拉麵","ramen"]},"壽司":{yes:["壽司","sushi"]},"牛排":{yes:["牛排","steak"]},"披薩":{yes:["披薩","pizza"]},
+  "漢堡":{yes:["漢堡","burger"]},"咖哩":{yes:["咖哩","curry"]},"水餃":{yes:["餃","dumpling"]},"燒烤":{yes:["燒烤","bbq","barbecue"]}};
+let want="";
+function wantMatch(p){
+  const w=want.toLowerCase(),r=SYN[want]||SYN[Object.keys(SYN).find(k=>want.includes(k))]||{yes:[]};
+  const yes=[w,...r.yes,...Object.keys(CUISINE).filter(k=>CUISINE[k]===want)];
+  return yes.some(t=>p.text.includes(t))&&!(r.no||[]).some(t=>p.text.includes(t));
+}
 function candidates(){
-  const kws=[...S.kws,...PRESETS.filter(p=>S.presets.includes(p.id)).flatMap(p=>p.kw)].map(s=>s.toLowerCase());
+  const w=want.toLowerCase();
+  const kws=[...S.kws,...PRESETS.filter(p=>S.presets.includes(p.id)).flatMap(p=>p.kw)].map(s=>s.toLowerCase())
+    .filter(k=>!w||(!w.includes(k)&&!k.includes(w)));  // 指定想吃的就不再排除它
   const noAm=PRESETS.filter(p=>S.presets.includes(p.id)&&p.amenity).map(p=>p.amenity);
   const bl=new Set(blocked.map(b=>b.id));
   const cut=Date.now()-S.days*864e5,rec=new Set(S.days?hist.filter(h=>h.t>=cut).map(h=>h.id):[]);
-  const src=isType()?S.types.map(t=>({id:"t:"+t,name:t,type:true,text:t.toLowerCase()})):places;
+  let src=isType()?S.types.map(t=>({id:"t:"+t,name:t,type:true,text:t.toLowerCase()})):places;
+  if(want&&!isType())src=src.filter(wantMatch);
   const base=src.filter(p=>!bl.has(p.id)&&(p.type||!noAm.includes(p.am))&&!kws.some(k=>p.text.includes(k)));
   const fresh=base.filter(p=>!rec.has(p.id));
-  return {list:fresh.length?fresh:base,total:base.length,skipped:base.length-fresh.length};
+  return {list:fresh.length?fresh:base,base,total:base.length,skipped:base.length-fresh.length};
 }
 
 function newBatch(){
@@ -329,6 +352,25 @@ function refresh(){
   $("spin").disabled=!batch.length;$("result").innerHTML="";
   if(isType())mapMsg(pos?"<b>已定位</b> 轉盤抽到類型後，下方會顯示附近的店":"<b>還沒定位</b> 也可以先抽，抽完再看附近的店");
   else if(places.length||fetchedKey)mapMsg(c.total?`<b>步驟 3/3 完成</b> 找到 ${c.total} 家，<b style="color:#ff8a6b">紅點</b>是轉盤上的店`:"<b>範圍內沒有符合的店</b>，放寬範圍或排除條件試試");
+  if(want&&!isType()&&fetchedKey)$("info").textContent=c.total?`附近的「${want}」有 ${c.total} 家，轉盤只從這些抽`:"";
+  if(want&&isType())$("info").textContent=`已指定「${want}」，下方地圖顯示附近的店`+(auto?"（店家資料暫時抓不到，先用 Google 地圖）":"");
+  renderWant(c);
+}
+function renderWant(c){
+  const box=$("wantBox");$("wantClear").hidden=!want;
+  if(!want){box.hidden=true;box.innerHTML="";return}
+  box.hidden=false;
+  const q=encodeURIComponent(want),z=ZOOM[rangeM()]||16;
+  const nav=p=>`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}%20${p.lat},${p.lng}`;
+  let head="";
+  if(!isType()&&fetchedKey){
+    const list=c.base.slice().sort((a,b)=>a.d-b.d).slice(0,8);
+    head=list.length?`<h3>附近的${esc(want)}・最近 ${list.length} 家</h3><ul class="shops">${list.map(p=>`<li><span>${esc(p.name)} <small>${Math.round(p.d)} 公尺</small></span><a class="btn" href="${nav(p)}" target="_blank" rel="noopener">導航</a></li>`).join("")}</ul><p class="sub">地圖資料可能沒收錄每一家，下面 Google 地圖可以看更多：</p>`
+      :`<h3>附近的${esc(want)}</h3><p class="sub">開放地圖資料在 ${rangeM()} 公尺內沒有收錄「${esc(want)}」，看看 Google 地圖：</p>`;
+  }else head=`<h3>附近的${esc(want)}</h3>`;
+  const g=pos?`<iframe class="gmap" title="附近的${esc(want)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${q}&ll=${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}&z=${z}&hl=zh-TW&output=embed"></iframe>`
+    :`<a class="btn fill" href="https://www.google.com/maps/search/${encodeURIComponent(want+" 附近")}" target="_blank" rel="noopener">用 Google 地圖找附近的${esc(want)}</a>`;
+  box.innerHTML=head+g;
 }
 
 function drawWheel(){
@@ -404,6 +446,7 @@ function renderControls(){
   $("optCafe").setAttribute("aria-pressed",S.cafe);$("days").value=String(S.days);
   document.querySelectorAll("#modes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===S.mode));
   $("typesCard").hidden=!isType();$("optCafe").hidden=isType();
+  $("typeList").innerHTML=S.types.map(t=>`<option value="${esc(t)}">`).join("");
   $("types").innerHTML=S.types.length?S.types.map((t,i)=>`<span class="chip"><span>${esc(t)}</span><button data-t="${i}" aria-label="刪除 ${esc(t)}">×</button></span>`).join(""):'<span class="empty">清單是空的，新增幾個吧</span>';
   document.querySelector("h1").textContent=isType()?"今天吃什麼？":"附近吃什麼？";
 }
@@ -430,6 +473,9 @@ $("clearHist").onclick=()=>{hist=[];save("near.hist",hist);renderHist();refresh(
 $("spin").onclick=spin;$("hub").onclick=spin;
 $("shuffle").onclick=()=>{if(!spinning){newBatch();$("result").innerHTML="";$("spin").disabled=!batch.length}};
 $("locate").onclick=locate;
+$("wantForm").onsubmit=e=>{e.preventDefault();if(spinning)return;want=$("wantInput").value.trim();$("wantInput").blur();refresh();
+  if(want)$("info").scrollIntoView({behavior:reduce?"auto":"smooth",block:"start"})};
+$("wantClear").onclick=()=>{if(spinning)return;want="";$("wantInput").value="";refresh()};
 $("modes").onclick=e=>{const b=e.target.closest("[data-m]");if(!b||spinning||b.dataset.m===S.mode)return;S.mode=b.dataset.m;auto=false;commit();$("result").innerHTML="";if(pos)afterPos(false);else refresh()};
 $("typeForm").onsubmit=e=>{e.preventDefault();const v=$("typeInput").value.trim();if(v&&!S.types.includes(v))S.types.push(v);$("typeInput").value="";commit();refresh()};
 $("types").onclick=e=>{const b=e.target.closest("[data-t]");if(!b||spinning)return;S.types.splice(+b.dataset.t,1);commit();refresh()};
