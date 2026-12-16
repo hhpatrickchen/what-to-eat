@@ -1,6 +1,6 @@
 // 加到主畫面用的 service worker：自己網站的檔案「網路優先、斷線用快取」，
 // 地圖、店家資料等外部網址不經過這裡。改版時把 CACHE 的版本號加 1。
-const CACHE = "what-to-eat-v3";
+const CACHE = "what-to-eat-v4";
 const CORE = ["./", "./index.html", "./list.html", "./manifest.webmanifest", "./icons/icon-192.png"];
 
 self.addEventListener("install", e => {

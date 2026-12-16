@@ -80,6 +80,14 @@ ul.shops{list-style:none;margin:0;padding:0}
 ul.shops li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
 ul.shops small{color:var(--soft);white-space:nowrap}
 ul.shops .btn{min-height:38px;padding:4px 12px;flex:none}
+.rev{width:100%;text-align:left;background:var(--card);border-radius:14px;padding:10px 14px;margin-top:12px}
+.rev b{font-family:Huninn,"Noto Sans TC",sans-serif;font-weight:400;font-size:17px;color:var(--red)}
+.rev .row{justify-content:flex-start;margin-top:6px}
+.rev .btn{min-height:40px;padding:4px 12px;font-size:14px}
+.rev p{margin:6px 0 0;font-size:12px;color:var(--soft)}
+ul.shops li{flex-wrap:wrap}
+ul.shops li .acts{display:flex;gap:6px;flex:none}
+ul.shops .rev{margin:4px 0 6px}
 .credit{font-size:12px;color:var(--soft);text-align:center;padding:0 16px 24px}
 .credit a{color:inherit}
 @media(prefers-reduced-motion:reduce){svg.w{transition:none}}
@@ -304,7 +312,7 @@ async function fetchPlaces(force){
     const name=t["name:zh"]||t.name;
     if(lat==null||!name)return null;
     const cu=(t.cuisine||"").split(";").map(s=>s.trim().toLowerCase()).filter(Boolean);
-    return {id:e.type[0]+e.id,name,lat,lng,d:dist(pos.lat,pos.lng,lat,lng),cu,am:t.amenity,
+    return {id:e.type[0]+e.id,name,lat,lng,d:dist(pos.lat,pos.lng,lat,lng),cu,am:t.amenity,brand:t["brand:zh"]||t.brand||"",
       text:(name+" "+(t.name||"")+" "+cu.join(" ")+" "+(t.brand||"")).toLowerCase()};
   }).filter(p=>p&&!seen.has(p.name+Math.round(p.lat*1e3))&&seen.add(p.name+Math.round(p.lat*1e3)));
   fetchedKey=key;
@@ -318,7 +326,7 @@ async function fetchPlaces(force){
 const SYN={"火鍋":{yes:["鍋","涮","shabu","hot_pot","hotpot"],no:["鍋貼","鍋燒"]},"燒肉":{yes:["燒肉","yakiniku","korean_barbecue"]},
   "拉麵":{yes:["拉麵","ramen"]},"壽司":{yes:["壽司","sushi"]},"牛排":{yes:["牛排","steak"]},"披薩":{yes:["披薩","pizza"]},
   "漢堡":{yes:["漢堡","burger"]},"咖哩":{yes:["咖哩","curry"]},"水餃":{yes:["餃","dumpling"]},"燒烤":{yes:["燒烤","bbq","barbecue"]}};
-let want="";
+let want="",wantList=[];
 function wantMatch(p){
   const w=want.toLowerCase(),r=SYN[want]||SYN[Object.keys(SYN).find(k=>want.includes(k))]||{yes:[]};
   const yes=[w,...r.yes,...Object.keys(CUISINE).filter(k=>CUISINE[k]===want)];
@@ -365,7 +373,8 @@ function renderWant(c){
   let head="";
   if(!isType()&&fetchedKey){
     const list=c.base.slice().sort((a,b)=>a.d-b.d).slice(0,8);
-    head=list.length?`<h3>附近的${esc(want)}・最近 ${list.length} 家</h3><ul class="shops">${list.map(p=>`<li><span>${esc(p.name)} <small>${Math.round(p.d)} 公尺</small></span><a class="btn" href="${nav(p)}" target="_blank" rel="noopener">導航</a></li>`).join("")}</ul><p class="sub">地圖資料可能沒收錄每一家，下面 Google 地圖可以看更多：</p>`
+    wantList=list;
+    head=list.length?`<h3>附近的${esc(want)}・最近 ${list.length} 家</h3><ul class="shops">${list.map((p,i)=>`<li><span>${esc(p.name)} <small>${Math.round(p.d)} 公尺</small></span><span class="acts"><button class="btn" data-rec="${i}" aria-expanded="false">推薦</button><a class="btn" href="${nav(p)}" target="_blank" rel="noopener">導航</a></span></li>`).join("")}</ul><p class="sub">地圖資料可能沒收錄每一家，下面 Google 地圖可以看更多：</p>`
       :`<h3>附近的${esc(want)}</h3><p class="sub">開放地圖資料在 ${rangeM()} 公尺內沒有收錄「${esc(want)}」，看看 Google 地圖：</p>`;
   }else head=`<h3>附近的${esc(want)}</h3>`;
   const g=pos?`<iframe class="gmap" title="附近的${esc(want)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${q}&ll=${pos.lat.toFixed(6)},${pos.lng.toFixed(6)}&z=${z}&hl=zh-TW&output=embed"></iframe>`
@@ -397,6 +406,21 @@ function spin(){
   reduce?done():setTimeout(done,4300);
 }
 
+// 看這家推薦什麼：不用 API key，直接開 Google 評論、網路食記、IG、Threads 的搜尋結果
+function revHTML(p){
+  const short=(p.brand||p.name.split(/[\s(（]/)[0]||p.name).trim();  // 去掉「信義店」這類分店名，IG/Threads 比較搜得到
+  const tag=short.replace(/[\s\p{P}\p{S}]/gu,"");
+  const u=encodeURIComponent;
+  const links=[
+    ["Google 評論",`https://www.google.com/maps/search/?api=1&query=${u(p.name)}%20${p.lat},${p.lng}`],
+    ["網路推薦・必點",`https://www.google.com/search?q=${u(`"${short}" 推薦 必點`)}`],
+    ["Instagram",tag?`https://www.instagram.com/explore/tags/${u(tag)}/`:""],
+    ["Threads",`https://www.threads.com/search?q=${u(short+" 必點")}`],
+    ["Dcard / PTT",`https://www.google.com/search?q=${u(`"${short}" (dcard OR ptt) 心得`)}`]];
+  return `<div class="rev"><b>「${esc(short)}」推薦點什麼？</b><div class="row">${links.filter(l=>l[1]).map(([t,h])=>`<a class="btn" href="${h}" target="_blank" rel="noopener">${t}</a>`).join("")}</div>
+  <p>Google 評論在店家頁往下滑，可以點「菜單」或搜尋評論關鍵字；IG 是 #${esc(tag)} 的貼文。</p></div>`;
+}
+
 // 分享：手機用系統分享選單（可直接選 LINE），不支援的瀏覽器開 LINE 分享頁
 function share(text,link){
   const site=location.origin+location.pathname.replace(/index\.html$/,"");
@@ -412,7 +436,8 @@ function show(p){
   const nav=`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name)}%20${p.lat},${p.lng}`;
   $("result").innerHTML=`<div class="lab">今天就吃</div><div class="big">${esc(p.name)}</div>
   <div class="meta">${Math.round(p.d)} 公尺・${how}${kind?"・"+esc(kind):""}</div>
-  <div class="row"><button class="btn fill" id="ok">就吃這個</button><a class="btn" href="${nav}" target="_blank" rel="noopener">開地圖</a><button class="btn" id="again">再抽</button><button class="btn" id="share">分享給朋友</button><button class="btn ghost" id="never">不要再出現</button></div>`;
+  <div class="row"><button class="btn fill" id="ok">就吃這個</button><a class="btn" href="${nav}" target="_blank" rel="noopener">開地圖</a><button class="btn" id="rec" aria-expanded="false">推薦點什麼？</button><button class="btn" id="again">再抽</button><button class="btn" id="share">分享給朋友</button><button class="btn ghost" id="never">不要再出現</button></div><div id="revBox" hidden>${revHTML(p)}</div>`;
+  $("rec").onclick=()=>{const b=$("revBox"),on=b.hidden;b.hidden=!on;$("rec").setAttribute("aria-expanded",on)};
   $("again").onclick=spin;
   $("share").onclick=()=>share(`🍽️ 今天就吃「${p.name}」！\n${kind?kind+"・":""}${Math.round(p.d)} 公尺，${how}`,nav);
   if(map&&markers[p.id]){map.setView([p.lat,p.lng],Math.max(map.getZoom(),16));markers[p.id].setStyle({radius:12}).openPopup()}
@@ -475,6 +500,10 @@ $("shuffle").onclick=()=>{if(!spinning){newBatch();$("result").innerHTML="";$("s
 $("locate").onclick=locate;
 $("wantForm").onsubmit=e=>{e.preventDefault();if(spinning)return;want=$("wantInput").value.trim();$("wantInput").blur();refresh();
   if(want)$("info").scrollIntoView({behavior:reduce?"auto":"smooth",block:"start"})};
+$("wantBox").onclick=e=>{const b=e.target.closest("[data-rec]");if(!b)return;
+  const li=b.closest("li"),old=li.querySelector(".rev");
+  if(old){old.remove();b.setAttribute("aria-expanded","false");return}
+  li.insertAdjacentHTML("beforeend",revHTML(wantList[+b.dataset.rec]));b.setAttribute("aria-expanded","true")};
 $("wantClear").onclick=()=>{if(spinning)return;want="";$("wantInput").value="";refresh()};
 $("modes").onclick=e=>{const b=e.target.closest("[data-m]");if(!b||spinning||b.dataset.m===S.mode)return;S.mode=b.dataset.m;auto=false;commit();$("result").innerHTML="";if(pos)afterPos(false);else refresh()};
 $("typeForm").onsubmit=e=>{e.preventDefault();const v=$("typeInput").value.trim();if(v&&!S.types.includes(v))S.types.push(v);$("typeInput").value="";commit();refresh()};
